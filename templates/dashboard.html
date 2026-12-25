@@ -51,14 +51,17 @@
         overflow: hidden;
     }
 
+    .stat-box svg,
     .stat-box i {
         position: absolute;
-        right: -10px;
-        bottom: -10px;
-        font-size: 5rem;
+        right: -8px;
+        bottom: -8px;
+        width: 64px;
+        height: 64px;
         opacity: 0.1;
         transform: rotate(-10deg);
         color: var(--primary);
+        pointer-events: none;
     }
 
     .stat-box .label { 
@@ -95,9 +98,11 @@
         transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     }
 
-    .med-group-card:hover {
-        transform: scale(1.02);
-        box-shadow: var(--shadow);
+    @media (hover: hover) {
+        .med-group-card:hover {
+            transform: scale(1.015);
+            box-shadow: var(--shadow);
+        }
     }
 
     .med-header {
@@ -108,8 +113,21 @@
         position: relative;
     }
 
-    .med-info h3 { font-size: 1.5rem; margin-bottom: 0.25rem; font-weight: 700; display: flex; align-items: center; gap: 0.5rem; }
-    .med-info p { color: var(--text-muted); font-size: 0.95rem; }
+    .med-info {
+        min-width: 0;
+        padding-right: 2.75rem;
+    }
+
+    .med-info h3 {
+        font-size: 1.4rem;
+        margin-bottom: 0.25rem;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        word-break: break-word;
+    }
+    .med-info p { color: var(--text-muted); font-size: 0.95rem; word-break: break-word; }
 
     .timings-grid {
         display: grid;
@@ -284,8 +302,148 @@
     }
 
     @media (max-width: 1024px) {
-        .dashboard-container { grid-template-columns: 1fr; }
+        .dashboard-container { grid-template-columns: 1fr; gap: 1.5rem; }
         .sidebar-inner { position: static; }
+    }
+
+    @media (max-width: 768px) {
+        .welcome-header {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+        .welcome-header h1 {
+            font-size: 1.75rem;
+            line-height: 1.2;
+            word-break: break-word;
+        }
+        .welcome-header p {
+            font-size: 0.95rem !important;
+            margin-top: 0.35rem !important;
+        }
+        .welcome-actions {
+            width: 100%;
+            display: grid !important;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.65rem !important;
+        }
+        .welcome-actions .btn {
+            padding: 0.55rem 0.75rem;
+            font-size: 0.85rem;
+            min-height: 40px;
+        }
+        .stats-row {
+            gap: 0.75rem;
+            margin-bottom: 1.5rem;
+        }
+        .stat-box {
+            padding: 1.05rem;
+            border-radius: 0.9rem;
+        }
+        .stat-box .label {
+            font-size: 0.68rem;
+            letter-spacing: 0.06em;
+        }
+        .stat-box .value {
+            font-size: 1.8rem;
+            margin: 0.35rem 0 0.5rem;
+        }
+        .stat-box p {
+            font-size: 0.75rem !important;
+            line-height: 1.25;
+        }
+        .stat-box svg,
+        .stat-box i {
+            width: 44px;
+            height: 44px;
+            right: -6px;
+            bottom: -6px;
+        }
+        .schedule-section h2 {
+            font-size: 1.2rem;
+            margin-bottom: 1rem;
+            gap: 0.5rem;
+        }
+        .med-group-card {
+            padding: 1.1rem;
+            margin-bottom: 1rem;
+            border-radius: 0.9rem;
+        }
+        .med-header {
+            margin-bottom: 1rem;
+        }
+        .med-info h3 {
+            font-size: 1.15rem;
+        }
+        .med-info p {
+            font-size: 0.85rem;
+        }
+        .info-btn {
+            top: 0;
+            right: 0;
+            width: 34px;
+            height: 34px;
+        }
+        .timings-grid {
+            grid-template-columns: 1fr;
+            gap: 0.65rem;
+        }
+        .timing-slot {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            grid-template-rows: auto auto;
+            align-items: center;
+            column-gap: 0.75rem;
+            padding: 0.85rem 0.95rem;
+            border-radius: 0.8rem;
+        }
+        .slot-time {
+            grid-column: 1;
+            grid-row: 1;
+            margin-bottom: 0;
+            justify-content: flex-start;
+            gap: 0.6rem;
+            flex-wrap: wrap;
+        }
+        .slot-time span:first-child {
+            font-size: 1.05rem;
+        }
+        .slot-actions {
+            grid-column: 2;
+            grid-row: 1 / span 2;
+            gap: 0.5rem;
+        }
+        .timing-slot > div:last-child:not(.slot-actions):not(.slot-time) {
+            grid-column: 1;
+            grid-row: 2;
+            margin-top: 0.3rem !important;
+        }
+        .btn-circle {
+            width: 40px;
+            height: 40px;
+        }
+        .report-card {
+            padding: 1.25rem;
+        }
+        .report-header {
+            margin-bottom: 1.5rem;
+        }
+        .circle-container {
+            width: 140px;
+            height: 140px;
+            margin-top: 1rem;
+        }
+        svg.progress-ring {
+            width: 140px;
+            height: 140px;
+        }
+        .adherence-percentage {
+            font-size: 1.85rem;
+        }
+        .weekly-day {
+            padding: 0.75rem 0.9rem;
+        }
     }
 </style>
 {% endblock %}
@@ -298,12 +456,14 @@
             You have <span id="pending-count" style="font-weight:700; color:var(--text-main);">...</span> doses remaining today.
         </p>
     </div>
-    <div style="display: flex; gap: 0.75rem;">
+    <div class="welcome-actions" style="display: flex; gap: 0.75rem;">
         <button class="btn btn-outline" onclick="syncWithFlutter(); showToast('Syncing schedule...', 'remind');" title="Force Sync">
-            <i data-lucide="refresh-cw"></i>
+            <i data-lucide="refresh-cw" size="18"></i>
+            <span class="action-label">Sync</span>
         </button>
         <button class="btn btn-outline" onclick="sendTestNotification();" title="Test Notification">
-            <i data-lucide="bell-ring"></i>
+            <i data-lucide="bell-ring" size="18"></i>
+            <span class="action-label">Test Alert</span>
         </button>
     </div>
 </div>
@@ -355,7 +515,7 @@
                     <h3 style="font-size: 1.25rem; font-weight: 700; color: var(--text-main);">Weekly Performance</h3>
                     
                     <div class="circle-container">
-                        <svg class="progress-ring" width="160" height="160">
+                        <svg class="progress-ring" width="160" height="160" viewBox="0 0 160 160">
                             <circle class="progress-ring__background" stroke="var(--border)" stroke-width="12" fill="transparent" r="70" cx="80" cy="80"/>
                             <circle id="progress-indicator" class="progress-ring__circle" stroke-width="12" fill="transparent" r="70" cx="80" cy="80" 
                                     stroke-dasharray="439.82" stroke-dashoffset="439.82"/>
