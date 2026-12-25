@@ -27,8 +27,7 @@ class NotificationService {
       tz.setLocalLocation(tz.getLocation('UTC'));
     }
     
-    const AndroidInitializationSettings androidSettings = AndroidInitializationSettings('app_icon');
-    // Also try ic_launcher package default as fallback
+    // Use launcher icon for Android notification initialization
     const InitializationSettings initSettings = InitializationSettings(
       android: AndroidInitializationSettings('@mipmap/ic_launcher')
     );
@@ -135,8 +134,8 @@ class NotificationService {
     final int reminderId = medId * 100 + hour; // Unique ID
     await _notificationsPlugin.zonedSchedule(
       reminderId,
-      '⏰ Time to take \$name',
-      'Take your dose of \$dosage now.',
+      '⏰ Time to take $name',
+      'Take your dose of $dosage now.',
       tz.TZDateTime.from(scheduledDate, tz.local),
       const NotificationDetails(
         android: AndroidNotificationDetails(
@@ -156,8 +155,8 @@ class NotificationService {
     final int missedId = reminderId + 5000; // Offset for missed dose
     await _notificationsPlugin.zonedSchedule(
       missedId,
-      '⚠️ You missed your \$name',
-      'It has been 1 hour since your scheduled dose of \$dosage.',
+      '⚠️ You missed your $name',
+      'It has been 1 hour since your scheduled dose of $dosage.',
       tz.TZDateTime.from(scheduledDate.add(const Duration(hours: 1)), tz.local),
       const NotificationDetails(
         android: AndroidNotificationDetails(

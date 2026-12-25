@@ -394,16 +394,19 @@
 
     function updateStats() {
         fetch('/api/stats')
-            .then(res => res.json())
+            .then(res => { if (!res.ok) return null; return res.json(); })
             .then(data => {
+                if (!data) return;
                 document.getElementById('trust-val').textContent = Math.round(data.trust_score) + '%';
                 document.getElementById('trust-fill').style.width = data.trust_score + '%';
                 document.getElementById('streak-val').textContent = data.streak;
-            });
+            })
+            .catch(err => console.error('Stats error:', err));
         
         fetch('/api/report/weekly')
-            .then(res => res.json())
+            .then(res => { if (!res.ok) return null; return res.json(); })
             .then(data => {
+                if (!data || !Array.isArray(data.days)) return;
                 document.getElementById('weekly-adherence-pct').textContent = data.adherence_pct + '%';
                 setProgress(data.adherence_pct);
                 document.getElementById('report-taken').textContent = data.total_taken;
@@ -419,7 +422,8 @@
                         </div>
                     `;
                 });
-            });
+            })
+            .catch(err => console.error('Weekly report error:', err));
     }
 
     function loadMeds() {
@@ -433,8 +437,9 @@
 
         // Load active items
         fetch(`/api/doses/today?local_time=${localTime}`)
-            .then(res => res.json())
+            .then(res => { if (!res.ok) return null; return res.json(); })
             .then(doses => {
+                if (!Array.isArray(doses)) return;
                 const container = document.getElementById('med-groups-list');
                 container.innerHTML = '';
                 
@@ -519,8 +524,9 @@
 
         // Load completed items
         fetch('/api/medications/completed')
-            .then(res => res.json())
+            .then(res => { if (!res.ok) return null; return res.json(); })
             .then(completed => {
+                if (!Array.isArray(completed)) return;
                 const section = document.getElementById('completed-section');
                 const list = document.getElementById('completed-list');
                 list.innerHTML = '';
@@ -619,8 +625,13 @@
 
     // Pull standard alerts (like missed yesterday)
     fetch('/api/alerts')
-        .then(res => res.json())
-        .then(alerts => alerts.forEach(a => showToast(a.message, 'missed')));
+        .then(res => { if (!res.ok) return []; return res.json(); })
+        .then(alerts => {
+            if (Array.isArray(alerts)) {
+                alerts.forEach(a => showToast(a.message, 'missed'));
+            }
+        })
+        .catch(err => console.error('Alerts error:', err));
 
 </script>
 {% endblock %}

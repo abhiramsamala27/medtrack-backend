@@ -17,6 +17,7 @@
             --card-secondary: #f8fafc;
             --text-main: #0f172a;
             --text-muted: #64748b;
+            --border: #e2e8f0;
             --success: #22c55e;
             --danger: #ef4444;
             --shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
@@ -263,12 +264,6 @@
             .container { margin-bottom: 5rem; margin-top: 1rem; }
             .theme-toggle { padding: 0.4rem; }
             .btn-outline { font-size: 0.7rem; padding: 0.3rem 0.6rem; }
-            
-            /* Add icons to nav links on mobile */
-            /* Assign icons using font content codes */
-            .nav-link[href="/dashboard"]::before { content: "\eba2"; } /* layout-dashboard */
-            .nav-link[href="/medications"]::before { content: "\ef1e"; } /* pill */
-            .nav-link[href="/history"]::before { content: "\ebc9"; } /* line-chart */
         }
     </style>
     {% block head %}{% endblock %}
@@ -323,9 +318,7 @@
         setTheme(savedTheme);
 
         function logout() {
-            fetch('/logout')
-                .then(r => r.json())
-                .then(data => { if(data.status === 'success') window.location.href = '/login'; });
+            window.location.href = '/logout';
         }
 
         // Global Toast System
@@ -375,8 +368,9 @@
 
         function checkReminders() {
             fetch('/api/doses/today')
-                .then(r => r.json())
+                .then(r => { if (!r.ok) return null; return r.json(); })
                 .then(doses => {
+                    if (!Array.isArray(doses)) return;
                     const now = new Date();
                     const hours = now.getHours();
                     const mins = now.getMinutes();
@@ -428,13 +422,16 @@
         }
 
         function syncToFlutter(doses) {
-            if (window.FlutterNotifications) {
-                const schedule = doses.filter(d => d.status === 'PENDING').map(d => ({
-                    med_id: d.med_id,
-                    name: d.med_name,
-                    dosage: d.dosage,
-                    time: d.scheduled_time
-                }));
+            if (window.FlutterNotifications && Array.isArray(doses)) {
+                const schedule = doses
+                    .filter(d => !('status' in d) || d.status === 'PENDING')
+                    .map(d => ({
+                        med_id: d.med_id,
+                        name: d.med_name || d.name,
+                        dosage: d.dosage,
+                        time: d.scheduled_time || d.time
+                    }))
+                    .filter(d => d.med_id != null && d.name && d.time);
                 window.FlutterNotifications.postMessage(JSON.stringify({
                     type: 'sync',
                     data: schedule

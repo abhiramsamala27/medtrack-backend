@@ -174,11 +174,16 @@
 <script>
     function loadHistory() {
         fetch('/api/history')
-            .then(res => res.json())
+            .then(res => { if (!res.ok) return null; return res.json(); })
             .then(data => {
+                if (!Array.isArray(data)) return;
                 const list = document.getElementById('history-list');
                 list.innerHTML = '';
                 
+                if (data.length === 0) {
+                    list.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--text-muted);">No dose history recorded yet.</td></tr>`;
+                }
+
                 let taken = 0;
                 let missed = 0;
 
@@ -203,15 +208,23 @@
                 document.getElementById('count-missed').textContent = missed;
                 const total = taken + missed;
                 document.getElementById('total-rate').textContent = (total > 0 ? Math.round(taken/total*100) : 0) + '%';
-            });
+            })
+            .catch(err => console.error('Load history error:', err));
     }
 
     function loadWeeklyReport() {
         fetch('/api/report/weekly')
-            .then(res => res.json())
-            .then(days => {
+            .then(res => { if (!res.ok) return null; return res.json(); })
+            .then(data => {
+                if (!data) return;
+                const days = Array.isArray(data) ? data : (data.days || []);
                 const list = document.getElementById('weekly-list');
                 list.innerHTML = '';
+
+                if (days.length === 0) {
+                    list.innerHTML = `<div class="day-row" style="justify-content: center; color: var(--text-muted);">No weekly report data yet.</div>`;
+                    return;
+                }
                 
                 days.forEach(day => {
                     const row = document.createElement('div');
@@ -228,7 +241,7 @@
                             </div>
                         </div>
                         <div class="day-stats">
-                            ${day.events.map(e => `
+                            ${(day.events || []).map(e => `
                                 <div class="status-dot dot-${e.status.toLowerCase()}" title="${e.med_name}"></div>
                             `).join('')}
                         </div>
@@ -236,7 +249,8 @@
                     list.appendChild(row);
                 });
                 lucide.createIcons();
-            });
+            })
+            .catch(err => console.error('Load weekly report error:', err));
     }
 
     loadHistory();

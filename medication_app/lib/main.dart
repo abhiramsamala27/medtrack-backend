@@ -77,6 +77,7 @@ class _SplashScreenState extends State<SplashScreen> {
     final bool isLoggedIn = prefs.getBool('isLoggedIn') ?? false;
     
     Timer(const Duration(seconds: 3), () {
+      if (!mounted) return;
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (context) => WebViewPage(initialLoggedIn: isLoggedIn)),
@@ -134,34 +135,25 @@ class _WebViewPageState extends State<WebViewPage> {
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageStarted: (String url) {
+            if (!mounted) return;
             setState(() { _isLoading = true; _errorMessage = null; });
             _detectLoginState(url);
           },
           onPageFinished: (String url) {
+            if (!mounted) return;
             setState(() { _isLoading = false; });
           },
           onWebResourceError: (WebResourceError error) {
-             // Handle web error
+            if (error.isForMainFrame ?? true) {
+              if (!mounted) return;
+              setState(() {
+                _isLoading = false;
+                _errorMessage = error.description;
+              });
+            }
           },
         ),
       );
-      
-    // --- AUTOMATED NOTIFICATION TEST ---
-    Future.delayed(const Duration(seconds: 8), () async {
-      // Create a test 5 seconds in the future
-      final testTime = DateTime.now().add(const Duration(seconds: 5));
-      String hr = testTime.hour.toString().padLeft(2, '0');
-      String mn = testTime.minute.toString().padLeft(2, '0');
-      
-      await NotificationService().scheduleMedicationNotifications(
-        medId: 9999,
-        name: "Antigravity Test Dose 🧪",
-        dosage: "1 Demonstration",
-        timeStr: "$hr:$mn",
-      );
-      debugPrint("====== AUTOMATED TEST SCHEDULED FOR $hr:$mn ======");
-    });
-    // -----------------------------------
 
     // Route to Dashboard if logged in, otherwise Login Page
     final String targetUrl = widget.initialLoggedIn ? "$_flaskAppUrl/dashboard" : "$_flaskAppUrl/login";
@@ -188,6 +180,7 @@ class _WebViewPageState extends State<WebViewPage> {
     // Attempt clear webview cookies/session and reload
     await _controller.clearCache();
     await _controller.loadRequest(Uri.parse("$_flaskAppUrl/logout"));
+    if (!mounted) return;
     Navigator.pop(context); // close drawer
   }
 
@@ -207,8 +200,11 @@ class _WebViewPageState extends State<WebViewPage> {
       final String type = data['type'];
 
       if (type == 'feedback') {
-        if (data['action'] == 'vibrate') NotificationService().triggerVibration();
-        else NotificationService().playSound();
+        if (data['action'] == 'vibrate') {
+          NotificationService().triggerVibration();
+        } else {
+          NotificationService().playSound();
+        }
       } else if (type == 'get_flutter_time') {
         // ACTUAL TIME BUG FIX
         // Capture current device time dynamically from Flutter
@@ -311,6 +307,31 @@ class _WebViewPageState extends State<WebViewPage> {
         child: Stack(
           children: [
             WebViewWidget(controller: _controller),
+            if (_errorMessage != null)
+              Container(
+                color: Colors.white,
+                width: double.infinity,
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.cloud_off_rounded, size: 64, color: Color(0xFF0EA5E9)),
+                    const SizedBox(height: 16),
+                    Text("Unable to connect", style: GoogleFonts.outfit(fontSize: 22, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 8),
+                    Text(_errorMessage!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54)),
+                    const SizedBox(height: 20),
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        setState(() { _errorMessage = null; _isLoading = true; });
+                        _controller.loadRequest(Uri.parse("$_flaskAppUrl/login"));
+                      },
+                      icon: const Icon(Icons.refresh),
+                      label: const Text("Retry"),
+                    ),
+                  ],
+                ),
+              ),
             if (_isLoading)
               Container(color: Colors.white.withOpacity(0.8), child: const Center(child: SpinKitPulse(color: Color(0xFF0EA5E9), size: 80.0))),
           ],

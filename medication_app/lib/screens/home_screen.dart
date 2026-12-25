@@ -64,7 +64,7 @@ class HomeScreen extends StatelessWidget {
             Expanded(
               child: _statCard(
                 "Trust Score",
-                "\${medProvider.trustScore.round()}",
+                "${medProvider.trustScore.round()}",
                 Icons.security_rounded,
                 Theme.of(context).colorScheme.primary,
                 "Quality Adherence",
@@ -74,7 +74,7 @@ class HomeScreen extends StatelessWidget {
             Expanded(
               child: _statCard(
                 "Active Streak",
-                "\${medProvider.streak}",
+                "${medProvider.streak}",
                 Icons.local_fire_department_rounded,
                 Theme.of(context).colorScheme.tertiary,
                 "Keep it up!",

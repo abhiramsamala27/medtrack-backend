@@ -49,3 +49,6 @@ Thumbs.db
 
 # Duplicate project folder
 medtrack-backend/
+.neon
+node_modules/
+.env.local

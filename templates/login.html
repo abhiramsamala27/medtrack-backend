@@ -138,13 +138,17 @@
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify(data)
             })
-            .then(res => res.json())
-            .then(data => {
-                if(data.status === 'success') {
-                    window.location.href = data.redirect || '/dashboard';
+            .then(res => res.json().then(body => ({ ok: res.ok, body })))
+            .then(({ ok, body }) => {
+                if (ok && body.status === 'success') {
+                    window.location.href = body.redirect || '/dashboard';
                 } else {
-                    alert(data.message || 'Authentication failed');
+                    alert(body.message || 'Authentication failed');
                 }
+            })
+            .catch(err => {
+                console.error('Auth error:', err);
+                alert('Unable to reach the server. Please check backend connectivity and try again.');
             });
         };
     </script>

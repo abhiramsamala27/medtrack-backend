@@ -11,8 +11,9 @@ import firebase_admin
 from firebase_admin import credentials, messaging
 from dotenv import load_dotenv
 
-# Load .env file if it exists
+# Load .env and .env.local files if they exist (existing env vars take precedence)
 load_dotenv()
+load_dotenv('.env.local', override=False)
 
 # --- Setup Logging ---
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -20,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
 # Enable CORS for all origins (useful for the Flutter app)
-CORS(app)
+CORS(app, supports_credentials=True)
 
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'medication-trust-debugged-secret')
 # Use DATABASE_URL from Render, fallback to local SQLite
@@ -80,6 +81,7 @@ class Medication(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     
     timings = db.relationship('MedicationTiming', backref='medication', lazy=True, cascade="all, delete-orphan")
+    events = db.relationship('Adherence', backref='medication', lazy=True, cascade="all, delete-orphan")
 
     def __init__(self, **kwargs):
         super(Medication, self).__init__(**kwargs)
@@ -101,9 +103,6 @@ class Adherence(db.Model):
     taken_time = db.Column(db.DateTime, nullable=True)
     status = db.Column(db.String(20), default='PENDING') # PENDING, TAKEN, MISSED
     trust_impact = db.Column(db.Float, default=0.0)
-
-    # Help with joins
-    medication = db.relationship('Medication', backref='events', lazy=True)
 
     def __init__(self, **kwargs):
         super(Adherence, self).__init__(**kwargs)
@@ -136,6 +135,12 @@ with app.app_context():
 def load_user(user_id):
     return User.query.get(int(user_id))
 
+@login_manager.unauthorized_handler
+def unauthorized():
+    if request.path.startswith('/api/') or request.accept_mimetypes.best == 'application/json':
+        return jsonify({"status": "error", "message": "Authentication required"}), 401
+    return redirect(url_for('login'))
+
 # --- Auth Routes ---
 
 @app.route('/login', methods=['GET', 'POST'])
@@ -155,6 +160,7 @@ def login():
             logger.warning(f"Failed login attempt for username: {username}")
             return jsonify({"status": "error", "message": "Invalid credentials"}), 401
         except Exception as e:
+            db.session.rollback()
             logger.error(f"Login error: {e}")
             return jsonify({"status": "error", "message": str(e)}), 500
     return render_template('login.html')
@@ -178,8 +184,9 @@ def register():
             db.session.commit()
             login_user(new_user)
             logger.info(f"New user {username} registered.")
-            return jsonify({"status": "success"})
+            return jsonify({"status": "success", "redirect": url_for('dashboard')})
         except Exception as e:
+            db.session.rollback()
             logger.error(f"Registration error: {e}")
             return jsonify({"status": "error", "message": str(e)}), 500
     return render_template('login.html')
@@ -199,20 +206,30 @@ def index():
 
 @app.route('/status')
 def status():
-    """Diagnostic endpoint to check backend health and Firebase status"""
-    users_count = 0
+    """Diagnostic endpoint to check backend health, database connectivity, and Firebase status"""
+    users_count = None
+    database_connected = False
+    database_error = None
     try:
+        db.session.execute(db.text('SELECT 1'))
         users_count = User.query.count()
-    except:
-        pass
-        
-    return jsonify({
+        database_connected = True
+    except Exception as e:
+        db.session.rollback()
+        database_error = type(e).__name__
+        logger.error(f"Database health check failed: {e}")
+
+    payload = {
         "server": "online",
         "firebase_initialized": len(firebase_admin._apps) > 0,
         "database_type": "postgres" if "postgresql" in app.config['SQLALCHEMY_DATABASE_URI'] else "sqlite",
+        "database_connected": database_connected,
         "users_count": users_count,
         "is_using_env_db": os.environ.get('DATABASE_URL') is not None
-    })
+    }
+    if database_error:
+        payload["database_error"] = database_error
+    return jsonify(payload), (200 if database_connected else 503)
 
 @app.route('/ping')
 def ping():
@@ -241,7 +258,10 @@ def add_medicine():
         data = request.get_json() or {}
         name = (data.get('name') or '').strip()
         dosage = (data.get('dosage') or '').strip()
-        duration = int(data.get('duration', 7))
+        try:
+            duration = int(data.get('duration', 7))
+        except (TypeError, ValueError):
+            return jsonify({"status": "error", "message": "Duration must be a valid number."}), 400
         timings = data.get('timings', []) or []
 
         cleaned_timings = [t.strip() for t in timings if isinstance(t, str) and t.strip()]
@@ -251,6 +271,9 @@ def add_medicine():
 
         if not dosage:
             return jsonify({"status": "error", "message": "Dosage is required."}), 400
+
+        if duration < 1:
+            return jsonify({"status": "error", "message": "Duration must be at least 1 day."}), 400
 
         if not cleaned_timings:
             return jsonify({"status": "error", "message": "At least one valid timing is required."}), 400
@@ -291,15 +314,18 @@ def update_delete_med(med_id):
             return jsonify({"status": "success"})
             
         if request.method == 'PUT':
-            data = request.get_json()
-            med.name = data.get('name', med.name)
-            med.dosage = data.get('dosage', med.dosage)
-            med.duration_days = int(data.get('duration', med.duration_days))
+            data = request.get_json() or {}
+            med.name = (data.get('name') or med.name).strip()
+            med.dosage = (data.get('dosage') or med.dosage).strip()
+            med.duration_days = max(1, int(data.get('duration', med.duration_days)))
             
             if 'timings' in data:
+                cleaned_timings = [t.strip() for t in (data.get('timings') or []) if isinstance(t, str) and t.strip()]
+                if not cleaned_timings:
+                    return jsonify({"status": "error", "message": "At least one valid timing is required."}), 400
                 MedicationTiming.query.filter_by(med_id=med.id).delete()
                 Adherence.query.filter_by(med_id=med.id, status='PENDING').delete()
-                for t in data['timings']:
+                for t in cleaned_timings:
                     tm = MedicationTiming(med_id=med.id, time_str=t)
                     db.session.add(tm)
             
@@ -315,9 +341,12 @@ def update_delete_med(med_id):
 @login_required
 def mark_taken():
     try:
-        data = request.get_json()
+        data = request.get_json() or {}
         event_id = data.get('event_id')
         taken_time_str = data.get('taken_time')
+
+        if event_id is None:
+            return jsonify({"status": "error", "message": "event_id is required"}), 400
 
         event = Adherence.query.get_or_404(event_id)
         
@@ -329,9 +358,11 @@ def mark_taken():
             
         event.status = 'TAKEN'
         if taken_time_str:
-            # Handle native ISO format appending fallback via timezone naive approach
-            taken_time_str = taken_time_str.replace("Z", "+00:00")
-            event.taken_time = datetime.fromisoformat(taken_time_str)
+            try:
+                parsed = datetime.fromisoformat(str(taken_time_str).replace("Z", "+00:00"))
+                event.taken_time = parsed.replace(tzinfo=None)
+            except ValueError:
+                event.taken_time = datetime.now()
         else:
             event.taken_time = datetime.now()
             
@@ -368,8 +399,10 @@ def mark_taken():
 @login_required
 def mark_missed():
     try:
-        data = request.get_json()
+        data = request.get_json() or {}
         event_id = data.get('event_id')
+        if event_id is None:
+            return jsonify({"status": "error", "message": "event_id is required"}), 400
         event = Adherence.query.get_or_404(event_id)
         
         if event.user_id != current_user.id:
@@ -413,8 +446,12 @@ def api_stats():
 def api_today_doses():
     local_time_str = request.args.get('local_time')
     if local_time_str:
-        now_dt = datetime.strptime(local_time_str, "%Y-%m-%dT%H:%M")
-        today = now_dt.date()
+        try:
+            now_dt = datetime.strptime(local_time_str, "%Y-%m-%dT%H:%M")
+            today = now_dt.date()
+        except ValueError:
+            now_dt = datetime.now()
+            today = now_dt.date()
     else:
         now_dt = datetime.now()
         today = datetime.now().date()
@@ -430,7 +467,11 @@ def api_today_doses():
             
         # Create today's events if missing
         for t_obj in med.timings:
-            time_obj = datetime.strptime(t_obj.time_str, "%H:%M").time()
+            try:
+                time_obj = datetime.strptime(t_obj.time_str, "%H:%M").time()
+            except ValueError:
+                logger.warning(f"Skipping invalid timing '{t_obj.time_str}' for med {med.id}")
+                continue
             sched_dt = datetime.combine(today, time_obj)
             
             exists = Adherence.query.filter_by(med_id=med.id, scheduled_time=sched_dt).first()
@@ -447,6 +488,7 @@ def api_today_doses():
                     exists.status = 'MISSED'
                     exists.trust_impact = -1.0
                     current_user.streak = 0
+                    current_user.trust_score = max(0.0, current_user.trust_score - 1.0)
     
     db.session.commit()
     
@@ -527,11 +569,30 @@ def api_history():
     ).order_by(Adherence.scheduled_time.desc()).limit(50).all()
     
     return jsonify([{
-        "med_name": Medication.query.get(l.med_id).name,
+        "med_name": l.medication.name if l.medication else "Unknown",
         "scheduled_time": l.scheduled_time.strftime("%b %d, %H:%M"),
         "taken_time": l.taken_time.strftime("%H:%M") if l.taken_time else "N/A",
         "status": l.status
     } for l in logs])
+
+@app.route('/api/alerts')
+@login_required
+def api_alerts():
+    """Return recent missed-dose alerts from yesterday."""
+    yesterday = datetime.now().date() - timedelta(days=1)
+    start_of_day = datetime.combine(yesterday, datetime.min.time())
+    end_of_day = datetime.combine(yesterday, datetime.max.time())
+
+    missed = Adherence.query.filter(
+        Adherence.user_id == current_user.id,
+        Adherence.status == 'MISSED',
+        Adherence.scheduled_time >= start_of_day,
+        Adherence.scheduled_time <= end_of_day
+    ).order_by(Adherence.scheduled_time).all()
+
+    return jsonify([{
+        "message": f"You missed <b>{e.medication.name if e.medication else 'a dose'}</b> yesterday at {e.scheduled_time.strftime('%H:%M')}."
+    } for e in missed])
 
 @app.route('/api/report/weekly')
 @login_required
@@ -565,11 +626,17 @@ def api_weekly():
         
         rate = (taken / total * 100) if total > 0 else 100
         
+        summary_icons = "".join(
+            "✅" if e.status == 'TAKEN' else ("❌" if e.status == 'MISSED' else "⏳")
+            for e in events
+        )
+        
         days.append({
             "name": date.strftime("%a"),
             "date": date.strftime("%b %d"),
             "adherence": round(rate),
-            "events": [{"status": e.status, "med_name": Medication.query.get(e.med_id).name} for e in events]
+            "summary_icons": summary_icons,
+            "events": [{"status": e.status, "med_name": e.medication.name if e.medication else "Unknown"} for e in events]
         })
     
     overall = (total_taken / total_expected * 100) if total_expected > 0 else 100
@@ -585,13 +652,16 @@ def api_weekly():
 def send_notification():
     """Endpoint for sending push notifications via FCM"""
     try:
-        data = request.get_json()
+        data = request.get_json() or {}
         device_token = data.get('deviceToken') or data.get('fcmToken')
         title = data.get('title', 'MedTrack Pro')
         body = data.get('body', 'Don\'t forget your medication!')
 
         if not device_token:
             return jsonify({"status": "error", "message": "deviceToken or fcmToken is required"}), 400
+
+        if not firebase_admin._apps:
+            return jsonify({"status": "error", "message": "Firebase Admin is not initialized on server"}), 503
 
         message = messaging.Message(
             notification=messaging.Notification(
@@ -648,6 +718,7 @@ def get_medicine_by_barcode(barcode):
         return jsonify({"status": "error", "message": "Medicine not found in database."}), 404
         
     except Exception as e:
+        db.session.rollback()
         logger.error(f"Barcode lookup error: {e}")
         return jsonify({"status": "error", "message": str(e)}), 500
 
