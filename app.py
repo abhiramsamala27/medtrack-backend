@@ -24,10 +24,14 @@ app = Flask(__name__)
 CORS(app, supports_credentials=True)
 
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'medication-trust-debugged-secret')
-# Use DATABASE_URL from Render, fallback to local SQLite
+# Use DATABASE_URL from Render/Neon, fallback to local SQLite
 db_url = os.environ.get('DATABASE_URL', 'sqlite:///med_adherence_v2.db')
-if db_url and db_url.startswith("postgres://"):
-    db_url = db_url.replace("postgres://", "postgresql://", 1)
+if db_url:
+    db_url = db_url.strip().strip('"').strip("'")
+    if db_url.startswith("postgres://"):
+        db_url = db_url.replace("postgres://", "postgresql+psycopg2://", 1)
+    elif db_url.startswith("postgresql://"):
+        db_url = db_url.replace("postgresql://", "postgresql+psycopg2://", 1)
 app.config['SQLALCHEMY_DATABASE_URI'] = db_url
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
